@@ -47,6 +47,24 @@ jobs:
           fi
           echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
 
+      # A tag off the default branch releases what the next tag from main may not have (as
+      # desktop-v0.1.1-rc.4 did). A warning, not an error, so a hotfix tag still releases.
+      - name: Check that the tag is on the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          status=$(gh api "repos/$GH_REPO/compare/$DEFAULT_BRANCH...$GITHUB_SHA" --jq .status || echo unknown)
+          case "$status" in
+            identical | behind) echo "$TAG ($GITHUB_SHA) is on $DEFAULT_BRANCH." ;;
+            *)
+              message="$TAG ($GITHUB_SHA) is not on $DEFAULT_BRANCH (compare: $status). Whatever it has that $DEFAULT_BRANCH lacks is missing from the next release tagged on $DEFAULT_BRANCH."
+              echo "::warning::$message"
+              echo "> [!WARNING]" >> "$GITHUB_STEP_SUMMARY"
+              echo "> $message" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+          esac
+
       # The builds upload to a draft, so nobody sees a release before it is whole. A
       # published release keeps its files: a new build means a new tag.
       - name: Open the draft
@@ -115,6 +133,11 @@ jobs:
 
       - run: bun install --frozen-lockfile --ignore-scripts
       - uses: ./.github/actions/setup-nsh
+      # nsh-directories (#1109) is a Rust nshm: the page nsh packages links its wasm build.
+      - run: rustup target add wasm32-unknown-unknown
+      - uses: ./.github/actions/nsh-build-cache
+        with:
+          target: web
       - run: bun run --cwd apps/client package:web
       - run: bun apps/eta/scripts/build-host.ts
 

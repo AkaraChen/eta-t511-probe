@@ -11,11 +11,17 @@ ARG BUN_VERSION=1.4.3
 FROM oven/bun:${BUN_VERSION} AS web
 WORKDIR /repo
 ARG TARGETARCH
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+# gcc for the build scripts Cargo runs on the build machine.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gcc libc6-dev \
   && rm -rf /var/lib/apt/lists/*
+# nsh-directories is a Rust nshm: the page links its wasm build.
+ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH
+RUN curl -fsSL --retry 3 https://sh.rustup.rs | sh -s -- -y --profile minimal --no-modify-path \
+    --target wasm32-unknown-unknown
+# The nsh .github/actions/setup-nsh pins.
 RUN case "${TARGETARCH:-amd64}" in amd64) arch=x86_64 ;; arm64) arch=arm64 ;; *) exit 1 ;; esac \
   && archive="nsh-linux-$arch.tar.gz" \
-  && url="https://github.com/longbridge/nsh/releases/download/v0.6.0/$archive" \
+  && url="https://github.com/longbridge/nsh/releases/download/v0.7.1/$archive" \
   && curl -fsSL --retry 3 "$url" -o "/tmp/$archive" \
   && curl -fsSL --retry 3 "$url.sha256" -o /tmp/nsh-checksum \
   && cd /tmp \

@@ -69,7 +69,7 @@ jobs:
 
   client-package-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     permissions:
       contents: read
     steps:
@@ -84,6 +84,14 @@ jobs:
       - run: bun install --frozen-lockfile --ignore-scripts
 
       - uses: ./.github/actions/setup-nsh
+
+      # nsh-directories is a Rust nshm: the web page links its wasm build, and the Linux package
+      # compiles the runner, which links GTK 4 and WebKitGTK 6.0.
+      - name: Toolchains for native modules
+        run: |
+          rustup target add wasm32-unknown-unknown
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libjavascriptcoregtk-6.0-dev
 
       - name: Smoke web bundle
         run: |
