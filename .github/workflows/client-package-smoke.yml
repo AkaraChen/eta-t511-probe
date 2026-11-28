@@ -52,7 +52,7 @@ jobs:
         target: ${{ fromJSON(github.event_name == 'pull_request' && '["linux","android","harmonyos"]' || '["linux","android","harmonyos","ios"]') }}
     # Linux on 24.04 as in the release: the runner it builds takes this glibc.
     runs-on: ${{ matrix.target == 'ios' && 'macos-latest' || matrix.target == 'linux' && 'ubuntu-24.04' || 'ubuntu-latest' }}
-    timeout-minutes: 40
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash

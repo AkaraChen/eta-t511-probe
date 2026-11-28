@@ -172,7 +172,10 @@ jobs:
             runner: ubuntu-latest
             desktop: eta-harmonyos.hap
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    # nsh compiles nsh-directories and the runner for each target, from scratch on a cache miss:
+    # rc.4's HarmonyOS build took 22 minutes of the 30 there were, and a 2-core runner (a private
+    # fork's) takes twice as long.
+    timeout-minutes: 60
     permissions:
       contents: write
     defaults:
