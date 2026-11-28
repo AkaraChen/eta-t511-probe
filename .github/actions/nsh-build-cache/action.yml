@@ -1,0 +1,57 @@
+name: Cache the NSH Rust build
+description: >-
+  The Cargo downloads and the build directories `nsh package` compiles into once the client has a
+  Rust nshm (nsh-directories): the nshm under ~/.nsh/builds, the release runner under
+  ~/.nsh/target, and on HarmonyOS the platform nshm's under the app's .nsh. Restores by default;
+  `save: true` also saves at the end of a successful job. Only main should save: a cache saved on
+  a tag or a pull request branch is seen by nothing else, so a release restores main's.
+inputs:
+  target:
+    description: The `nsh package --target` value.
+    required: true
+  save:
+    description: Save the cache at the end of a successful job.
+    required: false
+    default: "false"
+runs:
+  using: composite
+  steps:
+    # A new nsh pin or nshm lock starts a new key, from the last one's files.
+    - name: Cache key
+      id: key
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        HASH: ${{ hashFiles('.github/actions/setup-nsh/action.yml', 'apps/client/nsh.lock', 'apps/client/harmonyos.nsh.lock') }}
+      run: |
+        prefix="nsh-rust-$TARGET-$RUNNER_OS-$RUNNER_ARCH-"
+        echo "prefix=$prefix" >> "$GITHUB_OUTPUT"
+        echo "key=$prefix$HASH" >> "$GITHUB_OUTPUT"
+
+    - if: inputs.save != 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          ~/.nsh/builds
+          ~/.nsh/target
+          apps/client/.nsh/platforms/harmonyos/target
+          apps/client/.nsh/harmonyos/runner/target
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}
+
+    - if: inputs.save == 'true'
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry/index
+          ~/.cargo/registry/cache
+          ~/.cargo/git/db
+          ~/.nsh/builds
+          ~/.nsh/target
+          apps/client/.nsh/platforms/harmonyos/target
+          apps/client/.nsh/harmonyos/runner/target
+        key: ${{ steps.key.outputs.key }}
+        restore-keys: ${{ steps.key.outputs.prefix }}

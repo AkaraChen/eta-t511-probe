@@ -55,6 +55,25 @@ jobs:
           fi
           echo "version=${TAG#desktop-v}" >> "$GITHUB_OUTPUT"
 
+      # desktop-v0.1.1-rc.4 was tagged on a branch whose release fixes never reached main, so
+      # rc.5, tagged on main, failed on four platforms. Say so when a tag is off the default
+      # branch; a warning, not an error, so a hotfix tag still releases.
+      - name: Check that the tag is on the default branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          status=$(gh api "repos/$GH_REPO/compare/$DEFAULT_BRANCH...$GITHUB_SHA" --jq .status || echo unknown)
+          case "$status" in
+            identical | behind) echo "$TAG ($GITHUB_SHA) is on $DEFAULT_BRANCH." ;;
+            *)
+              message="$TAG ($GITHUB_SHA) is not on $DEFAULT_BRANCH (compare: $status). Whatever it has that $DEFAULT_BRANCH lacks is missing from the next release tagged on $DEFAULT_BRANCH."
+              echo "::warning::$message"
+              echo "> [!WARNING]" >> "$GITHUB_STEP_SUMMARY"
+              echo "> $message" >> "$GITHUB_STEP_SUMMARY"
+              ;;
+          esac
+
       # Where the apps look for updates, fixed in each build: a manifest per channel on a release
       # of its own (never Latest: that is the host's, and nsh's `github` source would read it). An
       # rc build looks at rc by default, a full release at stable; the desktop's settings choose
@@ -264,69 +283,14 @@ jobs:
             echo "IOS_PROFILE=$RUNNER_TEMP/eta.mobileprovision" >> "$GITHUB_ENV"
           fi
 
-      - uses: actions/setup-node@v4
+      - uses: ./.github/actions/setup-harmonyos
         if: matrix.target == 'harmonyos'
+
+      # nsh compiles nsh-directories and the release runner for each target. Restores what main
+      # saved (client-package-smoke.yml): a cache saved on a tag is seen by no other tag.
+      - uses: ./.github/actions/nsh-build-cache
         with:
-          node-version: "22"
-
-      - uses: actions/setup-java@v4
-        if: matrix.target == 'harmonyos'
-        with:
-          distribution: temurin
-          java-version: "21"
-
-      - uses: dtolnay/rust-toolchain@stable
-        if: matrix.target == 'harmonyos'
-        with:
-          targets: aarch64-unknown-linux-ohos
-
-      - name: Cache OpenHarmony 7.0 SDK (API 26)
-        if: matrix.target == 'harmonyos'
-        id: ohos-sdk
-        uses: actions/cache@v4
-        with:
-          path: ~/ohos-sdk
-          key: ohos-sdk-7.0-release-linux-api26-v1
-
-      - name: Download OpenHarmony 7.0 SDK
-        if: matrix.target == 'harmonyos' && steps.ohos-sdk.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          tmp="$RUNNER_TEMP/ohos-sdk-download"
-          mkdir -p "$tmp" ~/ohos-sdk/26.0.0
-          curl -fL --retry 3 "https://repo.huaweicloud.com/openharmony/os/7.0-Release/ohos-sdk-windows_linux-public.tar.gz" -o "$tmp/ohos-sdk.tar.gz"
-          tar -xzf "$tmp/ohos-sdk.tar.gz" -C "$tmp"
-          find "$tmp" -path '*/linux/*.zip' -exec unzip -q -o {} -d ~/ohos-sdk/26.0.0 \;
-          ln -sfn 26.0.0 ~/ohos-sdk/26
-          rm -rf "$tmp"
-
-      - name: Cache hvigor
-        if: matrix.target == 'harmonyos'
-        id: hvigor
-        uses: actions/cache@v4
-        with:
-          path: ~/hvigor
-          key: ohos-hvigor-npm-v1
-
-      - name: Install hvigor
-        if: matrix.target == 'harmonyos' && steps.hvigor.outputs.cache-hit != 'true'
-        run: |
-          mkdir -p ~/hvigor
-          npm --prefix ~/hvigor install @ohos/hvigor @ohos/hvigor-ohos-plugin --registry https://repo.harmonyos.com/npm/
-
-      - name: Cache Rust and NSH HarmonyOS build artifacts
-        if: matrix.target == 'harmonyos'
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cargo/registry/index
-            ~/.cargo/registry/cache
-            ~/.cargo/git/db
-            apps/client/.nsh/platforms/harmonyos/target
-            apps/client/.nsh/harmonyos/runner/target
-          key: harmonyos-client-rust-${{ hashFiles('apps/client/harmonyos.nsh.lock') }}
-          restore-keys: |
-            harmonyos-client-rust-
+          target: ${{ matrix.target }}
 
       - name: Package the app
         env:
@@ -356,12 +320,6 @@ jobs:
               if [[ -n ${IOS_IDENTITY:-} ]]; then args+=(--sign "$IOS_IDENTITY" --profile "$IOS_PROFILE"); fi
               ;;
             harmonyos)
-              export OHOS_BASE_SDK_HOME="$HOME/ohos-sdk"
-              export OHOS_NDK_HOME="$HOME/ohos-sdk/26.0.0"
-              export HVIGOR_HOME="$HOME/hvigor"
-              export CARGO_PROFILE_RELEASE_LTO=false
-              export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
-              export CARGO_INCREMENTAL=0
               args+=(--runtime-os openharmony --build "$ETA_CLIENT_BUILD")
               ;;
             linux)

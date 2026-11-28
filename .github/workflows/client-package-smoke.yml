@@ -1,0 +1,120 @@
+# Packages the client when something packaging depends on changes: the nshm in
+# apps/client/nsh.json and its locks, the pinned nsh, the packaging script, the release workflow and
+# the actions it uses. CI does not package, so nsh-directories (#1109), the first Rust nshm, broke the
+# Linux, Android, iOS and HarmonyOS packages of desktop-v0.1.1-rc.5 with nothing failing before the
+# tag.
+#
+# Pull requests package the Ubuntu targets: Linux (the runner links GTK 4 / WebKitGTK), Android
+# (rustup targets, NDK) and HarmonyOS (the staged manifest and its nshm). iOS needs a macOS runner,
+# which GitHub bills at ten times the minutes, and fails the same way Android does, so it runs only on
+# main. On main the run also saves the build caches release-desktop.yml restores, as a cache saved on
+# a tag is seen by no other tag.
+name: Client package smoke
+
+on:
+  pull_request:
+    paths:
+      - apps/client/nsh.json
+      - apps/client/nsh.lock
+      - apps/client/harmonyos.nsh.lock
+      - scripts/nsh-client.ts
+      - .github/actions/setup-nsh/**
+      - .github/actions/setup-harmonyos/**
+      - .github/actions/nsh-build-cache/**
+      - .github/workflows/release-desktop.yml
+      - .github/workflows/client-package-smoke.yml
+  push:
+    branches: [main]
+    paths:
+      - apps/client/nsh.json
+      - apps/client/nsh.lock
+      - apps/client/harmonyos.nsh.lock
+      - scripts/nsh-client.ts
+      - .github/actions/setup-nsh/**
+      - .github/actions/setup-harmonyos/**
+      - .github/actions/nsh-build-cache/**
+      - .github/workflows/release-desktop.yml
+      - .github/workflows/client-package-smoke.yml
+  workflow_dispatch:
+
+concurrency:
+  group: client-package-smoke-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(github.event_name == 'pull_request' && '["linux","android","harmonyos"]' || '["linux","android","harmonyos","ios"]') }}
+    # Linux on 24.04 as in the release: the runner it builds takes this glibc.
+    runs-on: ${{ matrix.target == 'ios' && 'macos-latest' || matrix.target == 'linux' && 'ubuntu-24.04' || 'ubuntu-latest' }}
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+
+      - run: bun install --frozen-lockfile --ignore-scripts
+
+      - uses: ./.github/actions/setup-nsh
+
+      # The same toolchains as release-desktop.yml's build job.
+      - name: Linux libraries for the release runner
+        if: matrix.target == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libjavascriptcoregtk-6.0-dev
+
+      - name: Rust targets for native modules
+        if: matrix.target == 'android' || matrix.target == 'ios'
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          case "$TARGET" in
+            android) rustup target add aarch64-linux-android armv7-linux-androideabi ;;
+            ios) rustup target add aarch64-apple-ios ;;
+          esac
+
+      - uses: ./.github/actions/setup-harmonyos
+        if: matrix.target == 'harmonyos'
+
+      - uses: ./.github/actions/nsh-build-cache
+        with:
+          target: ${{ matrix.target }}
+          save: ${{ github.ref == 'refs/heads/main' }}
+
+      # The release's packaging without signing, update feed or Flatpak: the plain Linux package
+      # builds the same runner.
+      - name: Package the app
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          out="$RUNNER_TEMP/eta-client"
+          args=(--target "$TARGET" --app-version 0.0.0 --out "$out")
+          case "$TARGET" in
+            android | ios) args+=(--build 1) ;;
+            harmonyos) args+=(--runtime-os openharmony --build 1) ;;
+          esac
+          bun run client:package "${args[@]}"
+          echo "Packaged:"
+          find "$out" -maxdepth 2 | head -n 50
+
+      - name: The build left the checkout as it was
+        run: |
+          changed=$(git status --porcelain)
+          if [[ -n $changed ]]; then
+            echo "::error::The checkout changed during the build:"
+            echo "$changed"
+            exit 1
+          fi
