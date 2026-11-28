@@ -22,6 +22,7 @@ on:
       - .github/actions/setup-nsh/**
       - .github/actions/setup-harmonyos/**
       - .github/actions/nsh-build-cache/**
+      - .github/actions/setup-wasm-rust/**
       - .github/workflows/release-desktop.yml
       - .github/workflows/release.yml
       - .github/workflows/client-package-smoke.yml
@@ -35,6 +36,7 @@ on:
       - .github/actions/setup-nsh/**
       - .github/actions/setup-harmonyos/**
       - .github/actions/nsh-build-cache/**
+      - .github/actions/setup-wasm-rust/**
       - .github/workflows/release-desktop.yml
       - .github/workflows/release.yml
       - .github/workflows/client-package-smoke.yml
@@ -80,15 +82,17 @@ jobs:
           sudo apt-get install -y pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libjavascriptcoregtk-6.0-dev
 
       - name: Rust targets for native modules
-        if: matrix.target == 'web' || matrix.target == 'android' || matrix.target == 'ios'
+        if: matrix.target == 'android' || matrix.target == 'ios'
         env:
           TARGET: ${{ matrix.target }}
         run: |
           case "$TARGET" in
-            web) rustup target add wasm32-unknown-unknown ;;
             android) rustup target add aarch64-linux-android armv7-linux-androideabi ;;
             ios) rustup target add aarch64-apple-ios ;;
           esac
+
+      - uses: ./.github/actions/setup-wasm-rust
+        if: matrix.target == 'web'
 
       - uses: ./.github/actions/setup-harmonyos
         if: matrix.target == 'harmonyos'

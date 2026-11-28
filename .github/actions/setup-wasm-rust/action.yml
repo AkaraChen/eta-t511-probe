@@ -1,0 +1,51 @@
+name: Set up Rust for the web page
+description: >-
+  What `package:web` needs once the client has a Rust nshm (nsh-directories): nsh builds the nshm's
+  web runtime for wasm32-unknown-unknown, and one of its crates (zstd-sys) compiles C for it, which
+  takes an LLVM clang and llvm-ar. Apple's clang has no wasm backend and Ubuntu names its llvm-ar
+  by version, so this points cc-rs at an LLVM on each runner (CC_/AR_wasm32_unknown_unknown).
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        set -euo pipefail
+        rustup target add wasm32-unknown-unknown
+        case "$RUNNER_OS" in
+          Linux)
+            find_ar() { command -v llvm-ar || ls /usr/bin/llvm-ar-* 2>/dev/null | sort -V | tail -n 1; }
+            ar=$(find_ar || true)
+            if [[ -z $ar ]]; then
+              sudo apt-get update
+              sudo apt-get install -y --no-install-recommends clang llvm
+              ar=$(find_ar)
+            fi
+            # llvm-ar-18 goes with clang-18.
+            cc="clang${ar##*llvm-ar}"
+            command -v "$cc" > /dev/null || cc=clang
+            ;;
+          macOS)
+            prefix=
+            for formula in llvm llvm@20 llvm@19 llvm@18; do
+              p=$(brew --prefix "$formula" 2> /dev/null || true)
+              if [[ -n $p && -x $p/bin/clang && -x $p/bin/llvm-ar ]]; then prefix=$p; break; fi
+            done
+            if [[ -z $prefix ]]; then
+              brew install llvm
+              prefix=$(brew --prefix llvm)
+            fi
+            cc="$prefix/bin/clang"
+            ar="$prefix/bin/llvm-ar"
+            ;;
+          Windows)
+            # The image's LLVM is on PATH.
+            cc=clang
+            ar=llvm-ar
+            ;;
+        esac
+        "$cc" --version | head -n 1
+        "$ar" --version | head -n 2
+        {
+          echo "CC_wasm32_unknown_unknown=$cc"
+          echo "AR_wasm32_unknown_unknown=$ar"
+        } >> "$GITHUB_ENV"

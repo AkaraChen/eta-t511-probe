@@ -87,9 +87,10 @@ jobs:
 
       # nsh-directories is a Rust nshm: the web page links its wasm build, and the Linux package
       # compiles the runner, which links GTK 4 and WebKitGTK 6.0.
-      - name: Toolchains for native modules
+      - uses: ./.github/actions/setup-wasm-rust
+
+      - name: Linux libraries for the release runner
         run: |
-          rustup target add wasm32-unknown-unknown
           sudo apt-get update
           sudo apt-get install -y pkg-config libgtk-4-dev libwebkitgtk-6.0-dev libjavascriptcoregtk-6.0-dev
 

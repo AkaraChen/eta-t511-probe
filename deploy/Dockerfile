@@ -11,8 +11,8 @@ ARG BUN_VERSION=1.4.3
 FROM oven/bun:${BUN_VERSION} AS web
 WORKDIR /repo
 ARG TARGETARCH
-# gcc for the build scripts Cargo runs on the build machine.
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl gcc libc6-dev \
+# git fetches the nshm; gcc builds what Cargo runs here, clang and llvm-ar the C it compiles to wasm.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl git gcc libc6-dev clang llvm \
   && rm -rf /var/lib/apt/lists/*
 # nsh-directories is a Rust nshm: the page links its wasm build.
 ENV RUSTUP_HOME=/opt/rustup CARGO_HOME=/opt/cargo PATH=/opt/cargo/bin:$PATH

@@ -130,9 +130,8 @@ jobs:
         if: steps.builds.outputs.cache-hit != 'true'
 
       # nsh-directories is a Rust nshm: the page nsh packages links its wasm build.
-      - name: Rust target for the web page
+      - uses: ./.github/actions/setup-wasm-rust
         if: steps.builds.outputs.cache-hit != 'true'
-        run: rustup target add wasm32-unknown-unknown
 
       - name: Build the hosts
         if: steps.builds.outputs.cache-hit != 'true'
