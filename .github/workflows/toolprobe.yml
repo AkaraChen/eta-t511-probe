@@ -1,0 +1,17 @@
+name: toolprobe
+on: push
+jobs:
+  p:
+    strategy:
+      matrix:
+        os: [ubuntu-24.04, ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: |
+          command -v clang llvm-ar || true
+          ls /usr/bin/llvm-ar* /usr/bin/clang* 2>/dev/null | head || true
+          if command -v brew >/dev/null; then for f in llvm llvm@18 llvm@19 llvm@20; do p=$(brew --prefix $f 2>/dev/null); echo "$f $p $(ls $p/bin/llvm-ar 2>/dev/null)"; done; fi
+          clang --version | head -1 || true
