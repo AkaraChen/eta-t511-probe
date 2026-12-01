@@ -1,0 +1,31 @@
+name: t556 terminal probe
+on: push
+jobs:
+  host:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: package.json
+      - run: bun install --frozen-lockfile
+      - name: The terminal from source (host and daemon over the link)
+        run: |
+          cd apps/eta && bun --bun vitest --run test/projects-terminal.test.ts
+          cd ../daemon && bun --bun vitest --run test/terminal-shell.test.ts
+      - name: Build the host file
+        run: |
+          mkdir -p "$RUNNER_TEMP/web" "$RUNNER_TEMP/daemons"
+          echo '<!doctype html><div id="nsh-app"></div>' > "$RUNNER_TEMP/web/index.html"
+          echo '{"version":"probe","builds":{}}' > "$RUNNER_TEMP/daemons/manifest.json"
+          ETA_WEB_DIR="$RUNNER_TEMP/web" ETA_DAEMON_DIST="$RUNNER_TEMP/daemons" bun apps/eta/scripts/build-host.ts
+      - name: Open a terminal through the file, alone in a directory
+        run: |
+          mkdir -p "$RUNNER_TEMP/try"
+          cp apps/eta/out/host/eta-host.exe "$RUNNER_TEMP/try/"
+          bun run --cwd apps/eta check:terminal "$RUNNER_TEMP/try/eta-host.exe"

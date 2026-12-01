@@ -1,0 +1,18 @@
+node_modules/
+*.sqlite3
+*.sqlite3-*
+.env
+.env.*
+!.env.example
+dist/
+.output/
+.tanstack/
+.DS_Store
+apps/tui/src/extensions.gen.ts
+var/
+out/
+.turbo/
+.claude/settings.local.json
+
+# Turborepo
+.turbo
